@@ -16,7 +16,9 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/mental_filing.py  心理关怀送档恢复与照护复核接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
+│   ├── app/services/mental_filing.py  干预入档、恢复送档、版本与回执
 │   ├── app/services/base.py     共享服务骨架
 │   └── app/store.py          内存数据仓库与示例数据
 ├── .gitignore
@@ -76,4 +78,22 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载各模块的业务规则。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 心理关怀送档恢复
+
+`mental_filing` 模块处理心理关怀干预从护理端送档到健康档案入档、再到照护复核
+签发的全过程，前端入口为侧边栏「心理关怀送档恢复」（`/mental-filing`）。核心规则：
+
+- **同访谈唯一凭据**：同一次访谈（`interview_key`）首次成功入档才生成回执号
+  `RCV-...`；断线/交接丢失只记录送档尝试，不生成回执。任何班次重投都复用同一
+  回执，重复提交会被拒绝并引导走恢复送档。
+- **恢复送档**：`/api/mental-filing/{id}/recover` 对未入档关怀补送，已入档则
+  幂等返回原回执；乙班可用交班号经 `/continue-handover` 申请续办。
+- **版本与签名**：初版与来访人补签的更正版均保留可验证签名，更正不改写原访谈、
+  不改变访谈键；复核签发只采信本轮一个版本（默认当前生效版），另一版转后续评估。
+- **异常计数**：异常关怀按访谈维度只计一次，重复补交不增加计数
+  （`/metrics/abnormal`）。
+- **两入口一致**：关怀页（`/care/views`，草稿与已确认分视图）与健康档案复核
+  （`/reviews/list`）读同一送档数据，入档结果以回执为准；档案凭回执决定能否进入
+  照护复核，护理端仍可补送尚未入档的关怀。
 
